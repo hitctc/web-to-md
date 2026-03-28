@@ -8,6 +8,16 @@ export type ArticleBlock =
   | { type: 'image'; alt: string; src: string }
   | { type: 'divider' };
 
+// 内容抽取阶段统一用这组基础元信息组装文章，避免各站点 adapter 自己拼字段。
+export interface ArticleBuildOptions {
+  title: string;
+  author?: string;
+  publishedAt?: string;
+  siteName: string;
+  sourceUrl: string;
+  excerpt?: string;
+}
+
 export interface ArticlePayload {
   title: string;
   author?: string;
