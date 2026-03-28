@@ -199,6 +199,9 @@ export const useSettingsStore = defineStore('settings', () => {
   const hasError = ref(false);
   const errorMessage = ref<string | null>(null);
   const settings = ref<UserSettings>(cloneDefaultSettings());
+  let queuedPersistCount = 0;
+  let latestQueuedPersistId = 0;
+  let persistQueue: Promise<void> = Promise.resolve();
 
   // 统一在这里读取设置，保证 popup/options 用到的都是已校验结构。
   async function initSettings(): Promise<void> {
@@ -217,38 +220,56 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  // 存储前统一回到完整快照校验，避免运行时持久化出半截结构。
-  async function persistSettings(nextSettings: UserSettings): Promise<boolean> {
+  // 写队列统一串行落盘，避免重叠更新把较新的 sibling 字段覆盖回旧值。
+  async function enqueuePersist(snapshot: UserSettings): Promise<boolean> {
+    const persistId = ++latestQueuedPersistId;
+    queuedPersistCount += 1;
     isSaving.value = true;
 
-    try {
-      hasError.value = false;
-      errorMessage.value = null;
-
-      const normalized = normalizeSettings(nextSettings);
-      const ok = await writeToStorage(STORAGE_KEYS.settings, normalized);
-      if (!ok) {
+    const task = persistQueue.then(async () => {
+      const ok = await writeToStorage(STORAGE_KEYS.settings, snapshot);
+      if (!ok && persistId === latestQueuedPersistId) {
         hasError.value = true;
         errorMessage.value = '设置保存失败';
-        return false;
       }
 
-      settings.value = normalized;
-      return true;
+      if (ok && persistId === latestQueuedPersistId) {
+        hasError.value = false;
+        errorMessage.value = null;
+      }
+
+      return ok;
+    });
+
+    persistQueue = task
+      .then(() => undefined)
+      .catch(() => undefined);
+
+    try {
+      return await task;
     } catch (error) {
-      hasError.value = true;
-      errorMessage.value = '设置保存失败';
+      if (persistId === latestQueuedPersistId) {
+        hasError.value = true;
+        errorMessage.value = '设置保存失败';
+      }
       console.error('[web-to-md] settings save failed', error);
       return false;
     } finally {
-      isSaving.value = false;
+      queuedPersistCount = Math.max(0, queuedPersistCount - 1);
+      isSaving.value = queuedPersistCount > 0;
     }
   }
 
-  // 公共更新入口接受稳定的嵌套 partial patch，常规表单无需手工拼整份 settings。
+  // 公共更新入口先更新内存态，再把对应快照排进持久化队列，避免并发 patch 丢字段。
   async function updateSettings(patch: UserSettingsPatch): Promise<boolean> {
+    hasError.value = false;
+    errorMessage.value = null;
+
     const merged = mergeSettingsPatch(settings.value, patch);
-    return persistSettings(normalizeSettings(merged));
+    const snapshot = normalizeSettings(merged);
+    settings.value = snapshot;
+
+    return enqueuePersist(snapshot);
   }
 
   return {
