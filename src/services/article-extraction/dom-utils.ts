@@ -118,6 +118,47 @@ export function buildArticleFromContainer(
   };
 }
 
+// 通用抽取会同时尝试几个正文容器，这里负责按节点引用去重。
+export function uniqueElements(elements: Array<Element | null | undefined>): Element[] {
+  const seen = new Set<Element>();
+  const unique: Element[] = [];
+
+  for (const element of elements) {
+    if (!element || seen.has(element)) continue;
+
+    seen.add(element);
+    unique.push(element);
+  }
+
+  return unique;
+}
+
+// 通用抽取需要在多个候选容器里选最像正文的一个，这里给一个轻量结构分。
+export function scoreArticlePayload(payload: ArticlePayload, container: Element): number {
+  let score = 0;
+
+  for (const block of payload.blocks) {
+    if (block.type === 'paragraph') score += 3;
+    if (block.type === 'heading') score += 2;
+    if (block.type === 'ordered-list' || block.type === 'unordered-list') score += 2;
+    if (block.type === 'quote') score += 1;
+    if (block.type === 'code') score += 3;
+    if (block.type === 'image') score += 1;
+  }
+
+  const tagName = container.tagName.toLowerCase();
+
+  if (tagName === 'article') score += 6;
+  if (tagName === 'main') score += 3;
+  if (tagName === 'body') score -= 6;
+
+  if (container.matches('[role="main"], .article, .article-content, .post-content, .entry-content')) {
+    score += 2;
+  }
+
+  return score;
+}
+
 // 用 DOM 顺序扫描常见内容块，既保留结构，又尽量避开广告和导航碎片。
 function extractBlocksFromContainer(container: Element, sourceUrl: string): ArticleBlock[] {
   const candidates = [

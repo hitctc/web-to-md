@@ -13,6 +13,12 @@ export function extractXiaohongshuArticle(
   documentRef: Document,
   url: string,
 ): ArticlePayload | null {
+  const { pathname } = new URL(url);
+
+  if (!pathname.startsWith('/explore/') && !pathname.startsWith('/discovery/item/')) {
+    return null;
+  }
+
   const title =
     getTextContent(queryFirst(documentRef, ['h1', '.note-title', '#detail-title'])) ||
     getMetaContent(documentRef, 'meta[property="og:title"]') ||
