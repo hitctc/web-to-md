@@ -13,6 +13,8 @@ export interface ProviderSettings {
   timeoutMs: number;
 }
 
+export type ProviderSettingsPatch = Partial<ProviderSettings>;
+
 export interface MarkdownSettings {
   orderedListMarker: OrderedListMarker;
   bulletListMarker: BulletListMarker;
@@ -27,4 +29,11 @@ export interface UserSettings {
   defaultRefineMode: RefineMode;
   providers: Record<ProviderId, ProviderSettings>;
   markdown: MarkdownSettings;
+}
+
+export interface UserSettingsPatch {
+  defaultProvider?: ProviderId;
+  defaultRefineMode?: RefineMode;
+  providers?: Partial<Record<ProviderId, ProviderSettingsPatch>>;
+  markdown?: Partial<MarkdownSettings>;
 }

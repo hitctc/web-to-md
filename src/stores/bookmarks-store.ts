@@ -21,11 +21,13 @@ interface FolderTreeOption {
   children?: FolderTreeOption[];
 }
 
+const LEGACY_SHELL_MESSAGE = 'bookmarks-store is a temporary legacy shell and should not be reattached to the active flow.';
+
 export const useBookmarksStore = defineStore('bookmarks', () => {
   const isReady = ref(true);
   const isLoading = ref(false);
-  const hasError = ref(false);
-  const errorMessage = ref<string | null>(null);
+  const hasError = ref(true);
+  const errorMessage = ref<string | null>(LEGACY_SHELL_MESSAGE);
 
   const folderNodes = ref<BookmarkFolderNode[]>([]);
   const bookmarkItems = ref<BookmarkIndexItem[]>([]);

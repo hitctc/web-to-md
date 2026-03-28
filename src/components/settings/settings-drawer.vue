@@ -128,7 +128,7 @@
 import { computed, onMounted } from 'vue';
 
 import { useSettingsStore } from '@/stores/settings-store';
-import type { ProviderId, RefineMode, UserSettings } from '@/types/settings';
+import type { MarkdownSettings, ProviderId, RefineMode } from '@/types/settings';
 
 defineProps<{ open: boolean }>();
 
@@ -182,67 +182,54 @@ onMounted(() => {
   }
 });
 
-// 所有表单更新都统一走完整快照，避免在 UI 层重新发明存储协议。
-async function saveSettings(nextSettings: UserSettings): Promise<void> {
-  await settingsStore.replaceSettings(nextSettings);
+// 壳组件只发局部 patch，避免继续在 UI 里编码整对象覆盖语义。
+async function saveSettings(
+  patch: Parameters<typeof settingsStore.updateSettings>[0]
+): Promise<void> {
+  await settingsStore.updateSettings(patch);
 }
 
 // 默认厂商改动只更新共享 settings，不再触碰旧书签域字段。
 async function handleDefaultProviderChange(value: ProviderId): Promise<void> {
-  await saveSettings({
-    ...settings.value,
-    defaultProvider: value,
-  });
+  await saveSettings({ defaultProvider: value });
 }
 
 // 默认润色模式改动只更新共享 settings，不再触碰旧书签域字段。
 async function handleDefaultRefineModeChange(value: RefineMode): Promise<void> {
-  await saveSettings({
-    ...settings.value,
-    defaultRefineMode: value,
-  });
+  await saveSettings({ defaultRefineMode: value });
 }
 
 // Markdown 子配置统一在这里更新，避免模板里散落深层对象拼装。
-async function updateMarkdownSettings(patch: Partial<UserSettings['markdown']>): Promise<void> {
-  await saveSettings({
-    ...settings.value,
-    markdown: {
-      ...settings.value.markdown,
-      ...patch,
-    },
-  });
+async function updateMarkdownSettings(
+  patch: Parameters<typeof settingsStore.updateSettings>[0]['markdown']
+): Promise<void> {
+  await saveSettings({ markdown: patch });
 }
 
 // Provider 子配置统一在这里更新，确保每次写回都是完整 provider 快照。
 async function updateProviderSettings(
   providerId: ProviderId,
-  patch: Partial<UserSettings['providers'][ProviderId]>
+  patch: NonNullable<Parameters<typeof settingsStore.updateSettings>[0]['providers']>[ProviderId]
 ): Promise<void> {
   await saveSettings({
-    ...settings.value,
     providers: {
-      ...settings.value.providers,
-      [providerId]: {
-        ...settings.value.providers[providerId],
-        ...patch,
-      },
+      [providerId]: patch,
     },
   });
 }
 
 // 有序列表标记变更只影响 Markdown 输出设置。
-async function handleOrderedListMarkerChange(value: UserSettings['markdown']['orderedListMarker']): Promise<void> {
+async function handleOrderedListMarkerChange(value: MarkdownSettings['orderedListMarker']): Promise<void> {
   await updateMarkdownSettings({ orderedListMarker: value });
 }
 
 // 无序列表标记变更只影响 Markdown 输出设置。
-async function handleBulletListMarkerChange(value: UserSettings['markdown']['bulletListMarker']): Promise<void> {
+async function handleBulletListMarkerChange(value: MarkdownSettings['bulletListMarker']): Promise<void> {
   await updateMarkdownSettings({ bulletListMarker: value });
 }
 
 // 文件名模板变更只影响导出命名，不在这里引入下载逻辑。
-async function handleFileNameTemplateChange(value: UserSettings['markdown']['fileNameTemplate']): Promise<void> {
+async function handleFileNameTemplateChange(value: MarkdownSettings['fileNameTemplate']): Promise<void> {
   await updateMarkdownSettings({ fileNameTemplate: value });
 }
 

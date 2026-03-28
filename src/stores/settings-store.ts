@@ -5,11 +5,14 @@ import { STORAGE_KEYS } from '@/constants/storage-keys';
 import { readFromStorage, writeToStorage } from '@/services/storage-service';
 import type {
   BulletListMarker,
+  MarkdownSettings,
   OrderedListMarker,
   ProviderId,
   ProviderSettings,
+  ProviderSettingsPatch,
   RefineMode,
   UserSettings,
+  UserSettingsPatch,
 } from '@/types/settings';
 
 const DEFAULT_PROVIDER_SETTINGS: ProviderSettings = {
@@ -143,6 +146,53 @@ function normalizeSettings(value: unknown): UserSettings {
   };
 }
 
+// Markdown patch 只覆盖显式提供的字段，未指定 sibling 保持当前状态。
+function mergeMarkdownPatch(
+  current: MarkdownSettings,
+  patch: UserSettingsPatch['markdown']
+): MarkdownSettings {
+  return {
+    ...current,
+    ...(isRecord(patch) ? patch : {}),
+  };
+}
+
+// Provider patch 按厂商逐个合并，确保像 apiKey 这样的单字段更新不会抹掉 model/timeout。
+function mergeProvidersPatch(
+  current: UserSettings['providers'],
+  patch: UserSettingsPatch['providers']
+): UserSettings['providers'] {
+  const nextProviders = {
+    kimi: { ...current.kimi },
+    minimax: { ...current.minimax },
+    deepseek: { ...current.deepseek },
+  };
+
+  if (!isRecord(patch)) return nextProviders;
+
+  for (const providerId of PROVIDER_IDS) {
+    const providerPatch = patch[providerId];
+    if (!isRecord(providerPatch)) continue;
+
+    nextProviders[providerId] = {
+      ...nextProviders[providerId],
+      ...(providerPatch as ProviderSettingsPatch),
+    };
+  }
+
+  return nextProviders;
+}
+
+// settings patch 的职责是稳定地做浅层 + 已知嵌套层合并，不把调用方变成整对象构造器。
+function mergeSettingsPatch(current: UserSettings, patch: UserSettingsPatch): UserSettings {
+  return {
+    ...current,
+    ...patch,
+    providers: mergeProvidersPatch(current.providers, patch.providers),
+    markdown: mergeMarkdownPatch(current.markdown, patch.markdown),
+  };
+}
+
 export const useSettingsStore = defineStore('settings', () => {
   const isReady = ref(false);
   const isSaving = ref(false);
@@ -167,8 +217,8 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  // 只接受完整 settings 快照，避免在共享层继续扩散旧域的局部 patch 语义。
-  async function replaceSettings(nextSettings: UserSettings): Promise<boolean> {
+  // 存储前统一回到完整快照校验，避免运行时持久化出半截结构。
+  async function persistSettings(nextSettings: UserSettings): Promise<boolean> {
     isSaving.value = true;
 
     try {
@@ -195,22 +245,10 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  // 对 UI 保留一个 update 入口，但内部仍会回到完整快照校验。
-  async function updateSettings(partial: Partial<UserSettings>): Promise<boolean> {
-    const merged = normalizeSettings({
-      ...settings.value,
-      ...partial,
-      providers: {
-        ...settings.value.providers,
-        ...(isRecord(partial.providers) ? partial.providers : {}),
-      },
-      markdown: {
-        ...settings.value.markdown,
-        ...(isRecord(partial.markdown) ? partial.markdown : {}),
-      },
-    });
-
-    return replaceSettings(merged);
+  // 公共更新入口接受稳定的嵌套 partial patch，常规表单无需手工拼整份 settings。
+  async function updateSettings(patch: UserSettingsPatch): Promise<boolean> {
+    const merged = mergeSettingsPatch(settings.value, patch);
+    return persistSettings(normalizeSettings(merged));
   }
 
   return {
@@ -220,7 +258,6 @@ export const useSettingsStore = defineStore('settings', () => {
     errorMessage,
     settings,
     initSettings,
-    replaceSettings,
     updateSettings,
   };
 });
