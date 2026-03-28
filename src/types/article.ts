@@ -8,6 +8,9 @@ export type ArticleBlock =
   | { type: 'image'; alt: string; src: string }
   | { type: 'divider' };
 
+// 渲染层偶尔只需要区分块类型时，单独暴露这个轻量别名比重复取联合成员更清楚。
+export type ArticleBlockType = ArticleBlock['type'];
+
 // 内容抽取阶段统一用这组基础元信息组装文章，避免各站点 adapter 自己拼字段。
 export interface ArticleBuildOptions {
   title: string;

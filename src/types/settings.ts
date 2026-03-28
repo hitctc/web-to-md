@@ -6,6 +6,10 @@ export type OrderedListMarker = 'dot' | 'paren';
 
 export type BulletListMarker = '-' | '*' | '+';
 
+export type MarkdownFileNameTemplate = 'title' | 'date-title';
+
+export type MarkdownHeadingStyle = 'atx';
+
 export interface ProviderSettings {
   enabled: boolean;
   apiKey: string;
@@ -18,9 +22,9 @@ export type ProviderSettingsPatch = Partial<ProviderSettings>;
 export interface MarkdownSettings {
   orderedListMarker: OrderedListMarker;
   bulletListMarker: BulletListMarker;
-  headingStyle: 'atx';
+  headingStyle: MarkdownHeadingStyle;
   includeCodeFenceLanguage: boolean;
-  fileNameTemplate: 'title' | 'date-title';
+  fileNameTemplate: MarkdownFileNameTemplate;
 }
 
 export interface UserSettings {
