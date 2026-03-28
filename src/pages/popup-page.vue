@@ -52,6 +52,24 @@ function canInjectIntoPage(url: string): boolean {
   return /^https?:\/\//.test(url);
 }
 
+// 执行注入时浏览器还可能因为受限站点或权限策略拒绝，这里统一转成用户可读提示。
+function getScriptInjectionErrorMessage(error: unknown): string {
+  const rawMessage = error instanceof Error ? error.message : String(error ?? '');
+  const normalized = rawMessage.toLowerCase();
+
+  if (
+    normalized.includes('cannot access') ||
+    normalized.includes('cannot be scripted') ||
+    normalized.includes('chrome web store') ||
+    normalized.includes('the extensions gallery cannot be scripted') ||
+    normalized.includes('missing host permission')
+  ) {
+    return '当前页面受浏览器限制，无法注入提取脚本。请切换到普通网页文章页后重试。';
+  }
+
+  return '当前页面注入提取脚本失败，请刷新页面后重试。';
+}
+
 // 失败结果统一在这里转成中文提示，popup 主流程只关心状态切换。
 function getExtractionErrorMessage(result: Exclude<PopupExtractionResult, null>): string {
   if (result.ok) return '';
@@ -104,6 +122,8 @@ async function readExtractionResult(tabId: number): Promise<PopupExtractionResul
 
 // 每次重新提取前先清掉上一次结果，避免旧正文还留在预览区误导用户。
 function resetExtractionState(): void {
+  state.activeTabTitle = '';
+  state.siteName = '';
   state.baseMarkdown = '';
   state.refinedMarkdown = '';
   state.errorMessage = '';
@@ -130,7 +150,14 @@ async function extractCurrentPage(): Promise<void> {
       return;
     }
 
-    await injectExtractionBridge(tab.id);
+    try {
+      await injectExtractionBridge(tab.id);
+    } catch (error) {
+      state.status = 'error';
+      state.errorMessage = getScriptInjectionErrorMessage(error);
+      return;
+    }
+
     const result = await readExtractionResult(tab.id);
 
     if (!result) {
@@ -153,7 +180,8 @@ async function extractCurrentPage(): Promise<void> {
     state.status = 'ready';
   } catch (error) {
     state.status = 'error';
-    state.errorMessage = error instanceof Error ? error.message : '当前页面提取失败。';
+    state.errorMessage =
+      error instanceof Error ? `当前页面提取失败：${error.message}` : '当前页面提取失败。';
   }
 }
 
