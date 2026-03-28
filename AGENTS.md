@@ -4,14 +4,16 @@
 
 ## 当前阶段
 - 这是一个从 `bookmarks-tab-cards` scaffold 迁移而来的新仓库。
-- 当前只处于 **Task 1 基线导入与卫生清理**。
-- 现阶段目标是保留可运行的 scaffold，同时为后续把新标签页书签流替换成 popup 文章抽取流程做准备。
-- 不要在这里提前改 manifest、router、业务流或数据模型；这些属于后续 Task。
+- **Task 1 基线导入与卫生清理** 已完成。
+- **Task 2 扩展壳替换** 已完成，当前仓库已经切到 `popup + options + background` 的扩展形态。
+- 当前采用的是 `activeTab + scripting` 的按需注入方向，而不是静态全站 `content_scripts`。
+- 下一阶段会继续进入共享类型/设置、正文抽取、Markdown 生成和 AI 流程接入。
+- 在后续 Task 中不要把旧的 bookmark/newtab 业务重新接回运行主链路；它们现在只是一层待迁移的 scaffold 残留。
 
 ## 项目速览
 - 技术栈：Vue 3 + TypeScript + Vite + Pinia + Vue Router + Ant Design Vue + Tailwind CSS + VueUse。
 - 运行/构建：`pnpm install`、`pnpm typecheck`、`pnpm build`、`pnpm dev`、`pnpm build:watch`。
-- 扩展形态：Chrome Extension MV3 scaffold，当前仍保留旧的 bookmark/newtab 入口，后续会迁移为 popup/article extraction。
+- 扩展形态：Chrome Extension MV3，当前主入口已经是 `popup`，并保留 `options` 与 `background` 外壳。
 
 ## 变更原则
 - 只改当前任务要求的内容，不顺手开始 Task 2。
@@ -20,9 +22,11 @@
 - 新增或修改行为前先确认会不会影响后续迁移边界。
 
 ## 当前协作提示
-- 如果你正在做 scaffold 导入后的清理，优先处理明显的遗留文件、忽略规则和说明文档。
-- 如果你正在做迁移实现，请先确认 Task 1 已经收口，再继续往 Task 2 推进。
+- 如果你正在做迁移实现，默认基于当前的 `popup + options + background` 壳继续推进。
+- 如果任务涉及正文提取，请优先保持 `activeTab + scripting` 的按需注入方向，不要重新回到静态全站注入。
+- 如果任务涉及设置与存储，优先把旧 bookmark 域配置逐步替换掉，而不是继续复用旧语义。
 
 ## 验证建议
 - 基线清理后，先跑最小验证：`pnpm typecheck`。
 - 如果清理涉及构建配置或入口文件，再补 `pnpm build`。
+- 如果改动涉及 popup、options、background 或注入链路，优先再做一轮 unpacked extension 手工验证。
