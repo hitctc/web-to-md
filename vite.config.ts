@@ -6,7 +6,6 @@ export default defineConfig(({ mode }) => {
   const isDevelopmentBuild = mode !== 'production';
 
   return {
-    // Chrome Extension 场景必须使用相对路径，确保 dist/index.html 在扩展环境可正确加载资源
     base: './',
     plugins: [vue()],
     resolve: {
@@ -18,37 +17,26 @@ export default defineConfig(({ mode }) => {
       outDir: 'dist',
       emptyOutDir: true,
       target: 'es2020',
-      // 扩展开发时保留 sourcemap，便于定位真实源码；发布时走默认 minify
       sourcemap: isDevelopmentBuild,
       minify: isDevelopmentBuild ? false : 'esbuild',
       rollupOptions: {
+        input: {
+          popup: fileURLToPath(new URL('./index.html', import.meta.url)),
+          options: fileURLToPath(new URL('./options.html', import.meta.url)),
+          background: fileURLToPath(new URL('./src/background/index.ts', import.meta.url)),
+          content: fileURLToPath(new URL('./src/content/extract-page.ts', import.meta.url)),
+        },
         output: {
-          entryFileNames: 'assets/[name]-[hash].js',
+          // 扩展运行时入口需要稳定文件名，便于 manifest 直接引用。
+          entryFileNames(chunkInfo) {
+            if (chunkInfo.name === 'background') return 'background.js';
+            if (chunkInfo.name === 'content') return 'content.js';
+            return 'assets/[name]-[hash].js';
+          },
           chunkFileNames: 'assets/[name]-[hash].js',
           assetFileNames: 'assets/[name]-[hash][extname]',
-          manualChunks(id) {
-            if (!id.includes('node_modules')) return undefined;
-
-            // 优先拆分 antd 相关：避免所有 UI 依赖聚合成单个超大 chunk
-            if (id.includes('@ant-design/icons-vue')) return 'ui-icons';
-            if (id.includes('ant-design-vue')) return 'ui-components';
-            if (
-              id.includes('/rc-') ||
-              id.includes('/@ant-design/') ||
-              id.includes('/@ctrl/') ||
-              id.includes('/@emotion/')
-            ) {
-              return 'ui-runtime';
-            }
-
-            if (id.includes('vue') || id.includes('pinia') || id.includes('vue-router') || id.includes('@vueuse')) {
-              return 'vue';
-            }
-            return 'vendor';
-          },
         },
       },
     },
   };
 });
-
