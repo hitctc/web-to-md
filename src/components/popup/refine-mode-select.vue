@@ -18,7 +18,7 @@ const MODE_OPTIONS: PopupRefineModeOption[] = [
   { value: 'faithful', label: '忠实原文', description: '尽量少改写，只做轻量规范化。' },
 ];
 
-// 这里只把选择值抛给父层，真正的 AI 请求会在后续任务接入。
+// 模式选择只负责把值抛给父层，真正的请求链路仍由 popup/background 协同完成。
 function handleModeChange(value: RefineMode): void {
   emit('update:modelValue', value);
 }
@@ -29,9 +29,9 @@ function handleModeChange(value: RefineMode): void {
     <div class="mb-2 flex items-center justify-between gap-2">
       <div>
         <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">AI 润色模式</p>
-        <p class="text-xs text-stone-500">先保留模式选择，真实调用会在下一步接入。</p>
+        <p class="text-xs text-stone-500">选择整理策略后，点击右侧按钮发给当前默认模型处理。</p>
       </div>
-      <span class="rounded-full bg-stone-100 px-2 py-1 text-[11px] text-stone-500">即将接入</span>
+      <span class="rounded-full bg-emerald-50 px-2 py-1 text-[11px] text-emerald-700">已接入</span>
     </div>
 
     <a-select

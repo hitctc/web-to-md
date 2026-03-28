@@ -36,7 +36,7 @@ function getPaneTitle(status: PopupStatus): string {
     </div>
 
     <div v-else-if="props.status === 'refining'" class="flex flex-1 items-center justify-center px-6 text-center text-sm text-stone-500">
-      AI 润色入口已经预留，真实调用会在下一步接入。
+      正在调用模型生成润色结果，请稍候。
     </div>
 
     <div v-else-if="props.status === 'error'" class="flex flex-1 items-center justify-center px-6 text-center text-sm text-rose-600">

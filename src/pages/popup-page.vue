@@ -9,6 +9,7 @@ import { buildMarkdown } from '@/services/markdown/build-markdown';
 import { downloadMarkdownFile } from '@/services/markdown/download-markdown';
 import { buildMarkdownFileName } from '@/services/markdown/file-name';
 import { useSettingsStore } from '@/stores/settings-store';
+import type { RefineMarkdownMessage, RefineMarkdownResponse } from '@/types/ai';
 import type { PopupExtractionResult, PopupResultState, PopupSiteId } from '@/types/popup';
 import type { RefineMode } from '@/types/settings';
 
@@ -129,6 +130,20 @@ function resetExtractionState(): void {
   state.errorMessage = '';
 }
 
+// popup 只把润色请求交给 background，不直接碰 provider API。
+async function requestMarkdownRefinement(): Promise<RefineMarkdownResponse> {
+  const messagePayload: RefineMarkdownMessage = {
+    type: 'refine-markdown',
+    payload: {
+      provider: settingsStore.settings.defaultProvider,
+      mode: selectedMode.value,
+      markdown: state.baseMarkdown,
+    },
+  };
+
+  return (await chrome.runtime.sendMessage(messagePayload)) as RefineMarkdownResponse;
+}
+
 // 提取主流程统一处理 tab 校验、脚本注入、结果映射和最终 Markdown 组装。
 async function extractCurrentPage(): Promise<void> {
   state.status = 'extracting';
@@ -220,13 +235,31 @@ async function downloadMarkdown(): Promise<void> {
 }
 
 // Task 6 只保留 AI 入口壳，真正的后台调用和 provider 配置留给下一任务。
-function refineMarkdown(): void {
+async function refineMarkdown(): Promise<void> {
   if (!state.baseMarkdown) {
     message.warning('请先完成正文提取。');
     return;
   }
 
-  message.info(`已选择“${selectedModeLabel.value}”，AI 润色会在下一步接入。`);
+  state.status = 'refining';
+  state.errorMessage = '';
+  state.refinedMarkdown = '';
+
+  try {
+    const response = await requestMarkdownRefinement();
+    if (!response?.ok) {
+      message.error(response?.errorMessage || 'AI 润色失败。');
+      state.status = 'ready';
+      return;
+    }
+
+    state.refinedMarkdown = response.content;
+    state.status = 'ready';
+    message.success(`已按“${selectedModeLabel.value}”完成 AI 润色。`);
+  } catch (error) {
+    state.status = 'ready';
+    message.error(error instanceof Error ? error.message : 'AI 润色失败。');
+  }
 }
 
 const selectedModeLabel = computed(() => {

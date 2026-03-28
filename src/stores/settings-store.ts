@@ -51,7 +51,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // 每次都返回全新默认对象，避免 provider/markdown 嵌套引用被意外共享。
-function cloneDefaultSettings(): UserSettings {
+export function createDefaultSettings(): UserSettings {
   return {
     schemaVersion: DEFAULT_SETTINGS.schemaVersion,
     defaultProvider: DEFAULT_SETTINGS.defaultProvider,
@@ -109,8 +109,8 @@ function normalizeBulletListMarker(value: unknown, fallback: BulletListMarker): 
 }
 
 // 所有持久化快照最终都在这里归一化，确保 store 对外暴露的始终是完整结构。
-function normalizeSettings(value: unknown): UserSettings {
-  const defaults = cloneDefaultSettings();
+export function normalizeUserSettings(value: unknown): UserSettings {
+  const defaults = createDefaultSettings();
   const raw = isRecord(value) ? value : {};
   const rawProviders = isRecord(raw.providers) ? raw.providers : {};
   const rawMarkdown = isRecord(raw.markdown) ? raw.markdown : {};
@@ -144,6 +144,12 @@ function normalizeSettings(value: unknown): UserSettings {
           : defaults.markdown.fileNameTemplate,
     },
   };
+}
+
+// background/options/popup 都可以复用这层读取，避免各自重复实现 settings 归一化。
+export async function loadUserSettings(): Promise<UserSettings> {
+  const stored = await readFromStorage<unknown>(STORAGE_KEYS.settings, createDefaultSettings());
+  return normalizeUserSettings(stored);
 }
 
 // Markdown patch 只覆盖显式提供的字段，未指定 sibling 保持当前状态。
@@ -198,7 +204,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const isSaving = ref(false);
   const hasError = ref(false);
   const errorMessage = ref<string | null>(null);
-  const settings = ref<UserSettings>(cloneDefaultSettings());
+  const settings = ref<UserSettings>(createDefaultSettings());
   let queuedPersistCount = 0;
   let latestQueuedPersistId = 0;
   let persistQueue: Promise<void> = Promise.resolve();
@@ -208,12 +214,11 @@ export const useSettingsStore = defineStore('settings', () => {
     try {
       hasError.value = false;
       errorMessage.value = null;
-      const stored = await readFromStorage<unknown>(STORAGE_KEYS.settings, cloneDefaultSettings());
-      settings.value = normalizeSettings(stored);
+      settings.value = await loadUserSettings();
     } catch (error) {
       hasError.value = true;
       errorMessage.value = '设置加载失败';
-      settings.value = cloneDefaultSettings();
+      settings.value = createDefaultSettings();
       console.error('[web-to-md] settings init failed', error);
     } finally {
       isReady.value = true;
@@ -265,9 +270,9 @@ export const useSettingsStore = defineStore('settings', () => {
     hasError.value = false;
     errorMessage.value = null;
 
-    const merged = mergeSettingsPatch(settings.value, patch);
-    const snapshot = normalizeSettings(merged);
-    settings.value = snapshot;
+  const merged = mergeSettingsPatch(settings.value, patch);
+  const snapshot = normalizeUserSettings(merged);
+  settings.value = snapshot;
 
     return enqueuePersist(snapshot);
   }
