@@ -1,32 +1,30 @@
 # AGENTS 协作文档
 
-> 本文档用于帮助自动化助手快速理解 `web-to-md` 当前阶段的目标与边界；后续迁移时请同步更新。
+> 本文档用于帮助自动化助手快速理解 `web-to-md` 当前仓库的边界和协作方式。
 
-## 当前阶段
-- 这是一个从 `bookmarks-tab-cards` scaffold 迁移而来的新仓库。
-- **Task 1 基线导入与卫生清理** 已完成。
-- **Task 2 扩展壳替换** 已完成，当前仓库已经切到 `popup + options + background` 的扩展形态。
-- 当前采用的是 `activeTab + scripting` 的按需注入方向，而不是静态全站 `content_scripts`。
-- 下一阶段会继续进入共享类型/设置、正文抽取、Markdown 生成和 AI 流程接入。
-- 在后续 Task 中不要把旧的 bookmark/newtab 业务重新接回运行主链路；它们现在只是一层待迁移的 scaffold 残留。
+## 项目概览
+- 这是一个 Chrome Extension MV3 项目，目标是把当前文章页转换成 Markdown，并支持可选 AI 润色。
+- 当前主入口是 `popup + options + background`，不是旧的 bookmark/newtab 业务。
+- 当前正文提取采用 `activeTab + scripting` 的按需注入方向。
 
-## 项目速览
-- 技术栈：Vue 3 + TypeScript + Vite + Pinia + Vue Router + Ant Design Vue + Tailwind CSS + VueUse。
-- 运行/构建：`pnpm install`、`pnpm typecheck`、`pnpm build`、`pnpm dev`、`pnpm build:watch`。
-- 扩展形态：Chrome Extension MV3，当前主入口已经是 `popup`，并保留 `options` 与 `background` 外壳。
+## 入口与链路
+- `popup`: `src/main.ts`
+- `options`: `src/options-main.ts`
+- `background`: `src/background/index.ts`
+- 核心链路：页面提取 -> 统一文章结构 -> Markdown 渲染 -> 可选 AI 润色
 
-## 变更原则
-- 只改当前任务要求的内容，不顺手开始 Task 2。
+## 模块边界
+- `src/services/article-extraction` 负责站点识别、正文抽取和通用兜底。
+- `src/services/markdown` 负责 Markdown 组装、文件名和下载 helper。
+- `src/services/ai/providers` 负责 Kimi / MiniMax / DeepSeek 的请求适配。
+- `popup` 和 `options` 只负责交互和状态，不直接写 DOM 抽取或 provider 网络请求。
+
+## 协作原则
 - 保持改动小且可 review，优先局部修补。
-- 不要触碰 `docs/superpowers/`，那里是单独的规划上下文。
-- 新增或修改行为前先确认会不会影响后续迁移边界。
-
-## 当前协作提示
-- 如果你正在做迁移实现，默认基于当前的 `popup + options + background` 壳继续推进。
-- 如果任务涉及正文提取，请优先保持 `activeTab + scripting` 的按需注入方向，不要重新回到静态全站注入。
-- 如果任务涉及设置与存储，优先把旧 bookmark 域配置逐步替换掉，而不是继续复用旧语义。
+- 不要触碰 `docs/superpowers/`。
+- 不要把旧的 bookmark/newtab 业务重新接回运行主链路。
+- 如果改动会影响页面提取、设置或 AI 调用，先确认边界再动手。
 
 ## 验证建议
-- 基线清理后，先跑最小验证：`pnpm typecheck`。
-- 如果清理涉及构建配置或入口文件，再补 `pnpm build`。
-- 如果改动涉及 popup、options、background 或注入链路，优先再做一轮 unpacked extension 手工验证。
+- 常规优先级：`pnpm typecheck`，`pnpm build`。
+- 如果改动涉及 popup、options、background 或注入链路，再补一轮 unpacked extension 手工验证。
