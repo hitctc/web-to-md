@@ -24,13 +24,11 @@ export default defineConfig(({ mode }) => {
           popup: fileURLToPath(new URL('./index.html', import.meta.url)),
           options: fileURLToPath(new URL('./options.html', import.meta.url)),
           background: fileURLToPath(new URL('./src/background/index.ts', import.meta.url)),
-          content: fileURLToPath(new URL('./src/content/extract-page.ts', import.meta.url)),
         },
         output: {
           // 扩展运行时入口需要稳定文件名，便于 manifest 直接引用。
           entryFileNames(chunkInfo) {
             if (chunkInfo.name === 'background') return 'background.js';
-            if (chunkInfo.name === 'content') return 'content.js';
             return 'assets/[name]-[hash].js';
           },
           chunkFileNames: 'assets/[name]-[hash].js',

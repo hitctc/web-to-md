@@ -4,7 +4,7 @@
       <p class="text-xs uppercase tracking-[0.24em] text-cyan-300">Web To MD</p>
       <h1 class="text-lg font-semibold text-white">Popup shell placeholder</h1>
       <p class="text-sm leading-6 text-slate-300">
-        Task 2 先替换扩展壳，真实文章抽取和 Markdown 工作流会在后续任务补上。
+        Task 2 先替换扩展壳；后续会通过 activeTab 按需注入抽取逻辑，这里暂时不启用页面抓取。
       </p>
     </section>
   </main>

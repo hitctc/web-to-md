@@ -3,19 +3,7 @@
   "name": "Web To MD",
   "version": "0.1.0",
   "description": "将当前网页文章提取并转换为 Markdown，支持 AI 润色。",
-  "permissions": ["storage", "downloads", "activeTab"],
-  "host_permissions": [
-    "https://api.moonshot.cn/*",
-    "https://api.minimaxi.com/*",
-    "https://api.deepseek.com/*"
-  ],
-  "content_scripts": [
-    {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["content.js"],
-      "run_at": "document_idle"
-    }
-  ],
+  "permissions": ["storage", "downloads", "activeTab", "scripting"],
   "action": {
     "default_title": "Web To MD",
     "default_popup": "index.html"
