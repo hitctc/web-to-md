@@ -11,6 +11,7 @@ import type {
   ProviderSettings,
   ProviderSettingsPatch,
   RefineMode,
+  ThemeMode,
   UserSettings,
   UserSettingsPatch,
 } from '@/types/settings';
@@ -26,6 +27,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   schemaVersion: 1,
   defaultProvider: 'deepseek',
   defaultRefineMode: 'clean',
+  themeMode: 'system',
   providers: {
     kimi: { ...DEFAULT_PROVIDER_SETTINGS },
     minimax: { ...DEFAULT_PROVIDER_SETTINGS },
@@ -42,6 +44,7 @@ const DEFAULT_SETTINGS: UserSettings = {
 
 const PROVIDER_IDS: ProviderId[] = ['kimi', 'minimax', 'deepseek'];
 const REFINE_MODES: RefineMode[] = ['clean', 'summary', 'publish', 'faithful'];
+const THEME_MODES: ThemeMode[] = ['system', 'light', 'dark'];
 const ORDERED_LIST_MARKERS: OrderedListMarker[] = ['dot', 'paren'];
 const BULLET_LIST_MARKERS: BulletListMarker[] = ['-', '*', '+'];
 
@@ -56,6 +59,7 @@ export function createDefaultSettings(): UserSettings {
     schemaVersion: DEFAULT_SETTINGS.schemaVersion,
     defaultProvider: DEFAULT_SETTINGS.defaultProvider,
     defaultRefineMode: DEFAULT_SETTINGS.defaultRefineMode,
+    themeMode: DEFAULT_SETTINGS.themeMode,
     providers: {
       kimi: { ...DEFAULT_SETTINGS.providers.kimi },
       minimax: { ...DEFAULT_SETTINGS.providers.minimax },
@@ -94,6 +98,11 @@ function normalizeRefineMode(value: unknown, fallback: RefineMode): RefineMode {
   return REFINE_MODES.includes(value as RefineMode) ? (value as RefineMode) : fallback;
 }
 
+// 主题模式只接受有限枚举，避免脏值把运行时主题切换搞乱。
+function normalizeThemeMode(value: unknown, fallback: ThemeMode): ThemeMode {
+  return THEME_MODES.includes(value as ThemeMode) ? (value as ThemeMode) : fallback;
+}
+
 // 有序列表标记只接受共享契约里允许的输出格式。
 function normalizeOrderedListMarker(value: unknown, fallback: OrderedListMarker): OrderedListMarker {
   return ORDERED_LIST_MARKERS.includes(value as OrderedListMarker)
@@ -119,6 +128,7 @@ export function normalizeUserSettings(value: unknown): UserSettings {
     schemaVersion: 1,
     defaultProvider: normalizeProviderId(raw.defaultProvider, defaults.defaultProvider),
     defaultRefineMode: normalizeRefineMode(raw.defaultRefineMode, defaults.defaultRefineMode),
+    themeMode: normalizeThemeMode(raw.themeMode, defaults.themeMode),
     providers: {
       kimi: normalizeProviderSettings(rawProviders.kimi, defaults.providers.kimi),
       minimax: normalizeProviderSettings(rawProviders.minimax, defaults.providers.minimax),
@@ -270,9 +280,9 @@ export const useSettingsStore = defineStore('settings', () => {
     hasError.value = false;
     errorMessage.value = null;
 
-  const merged = mergeSettingsPatch(settings.value, patch);
-  const snapshot = normalizeUserSettings(merged);
-  settings.value = snapshot;
+    const merged = mergeSettingsPatch(settings.value, patch);
+    const snapshot = normalizeUserSettings(merged);
+    settings.value = snapshot;
 
     return enqueuePersist(snapshot);
   }

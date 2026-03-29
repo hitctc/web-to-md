@@ -1,24 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
+import ExternalMarkdownLab from '@/components/options/external-markdown-lab.vue';
 import ProviderSettingsForm from '@/components/options/provider-settings-form.vue';
+import { applyThemeMode } from '@/services/theme/apply-theme';
 import { useSettingsStore } from '@/stores/settings-store';
-import type { MarkdownSettings, ProviderId, RefineMode } from '@/types/settings';
+import type { MarkdownSettings, ProviderId, ThemeMode } from '@/types/settings';
 
 const settingsStore = useSettingsStore();
 
-const providerOptions: Array<{ value: ProviderId; label: string }> = [
-  { value: 'kimi', label: 'Kimi' },
-  { value: 'minimax', label: 'MiniMax' },
-  { value: 'deepseek', label: 'DeepSeek' },
-];
-
-const refineModeOptions: Array<{ value: RefineMode; label: string }> = [
-  { value: 'clean', label: '清洗整理' },
-  { value: 'summary', label: '精简总结' },
-  { value: 'publish', label: '发布友好' },
-  { value: 'faithful', label: '忠实原文' },
-];
+const providerLabels: Record<ProviderId, string> = {
+  kimi: 'Kimi',
+  minimax: 'MiniMax',
+  deepseek: 'DeepSeek',
+};
 
 const orderedListOptions = [
   { value: 'dot', label: '1. 2. 3.' },
@@ -38,6 +33,42 @@ const fileNameTemplateOptions = [
 
 const providerIds: ProviderId[] = ['kimi', 'minimax', 'deepseek'];
 const saveStateLabel = computed(() => (settingsStore.isSaving ? '保存中' : '已同步本地'));
+const activeProviderId = ref<ProviderId | null>(null);
+const isProviderModalOpen = ref(false);
+
+// 设置页只显示浅色和深色两种显式选项，历史 system 值按当前生效主题映射展示。
+const displayedThemeMode = computed<'light' | 'dark'>(() => {
+  if (settingsStore.settings.themeMode === 'light' || settingsStore.settings.themeMode === 'dark') {
+    return settingsStore.settings.themeMode;
+  }
+
+  if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    return 'dark';
+  }
+
+  return 'light';
+});
+
+// 页面上只展示每个模型的摘要信息，详细配置延后放进弹窗里。
+const providerSummaryItems = computed(() =>
+  providerIds.map((providerId) => {
+    const providerSettings = settingsStore.settings.providers[providerId];
+
+    return {
+      providerId,
+      label: providerLabels[providerId],
+      enabled: providerSettings.enabled,
+      apiKeyLabel: providerSettings.apiKey ? '已填写 API Key' : '未填写 API Key',
+      modelLabel: providerSettings.model || '未设置模型名',
+      timeoutLabel: `${providerSettings.timeoutMs} ms`,
+    };
+  }),
+);
+
+// 弹窗标题跟着当前选中的 provider 变化，避免模板层拼接空值判断。
+const activeProviderTitle = computed(() =>
+  activeProviderId.value ? `${providerLabels[activeProviderId.value]} 配置` : '模型配置'
+);
 
 // 设置页自己兜底初始化，避免从 options 直接打开时读到空白状态。
 onMounted(() => {
@@ -46,14 +77,22 @@ onMounted(() => {
   }
 });
 
-// 默认 provider 只改共享设置，不在 options 页内做任何网络测试。
-async function handleDefaultProviderChange(value: ProviderId): Promise<void> {
-  await settingsStore.updateSettings({ defaultProvider: value });
+// 主题模式切换后要立刻同步到当前文档，避免用户还要刷新页面。
+async function handleThemeModeChange(value: Extract<ThemeMode, 'light' | 'dark'>): Promise<void> {
+  await settingsStore.updateSettings({ themeMode: value });
+  applyThemeMode(value);
 }
 
-// 默认润色模式会影响 popup 初始选择值，这里只负责持久化。
-async function handleDefaultRefineModeChange(value: RefineMode): Promise<void> {
-  await settingsStore.updateSettings({ defaultRefineMode: value });
+// 模型配置入口统一收口到一个弹窗里，避免三张大卡长期占据页面空间。
+function openProviderModal(providerId: ProviderId): void {
+  activeProviderId.value = providerId;
+  isProviderModalOpen.value = true;
+}
+
+// 关闭时顺手清掉选中项，避免下次打开前模板残留旧 provider 状态。
+function closeProviderModal(): void {
+  isProviderModalOpen.value = false;
+  activeProviderId.value = null;
 }
 
 // Markdown 子配置统一通过一个入口更新，避免模板层散落深层 patch 细节。
@@ -91,65 +130,105 @@ async function handleCodeFenceLanguageChange(value: boolean): Promise<void> {
 </script>
 
 <template>
-  <main class="min-h-screen bg-stone-100 px-6 py-8 text-stone-900">
-    <section class="mx-auto max-w-4xl space-y-6">
-      <header class="rounded-3xl border border-stone-300 bg-white px-6 py-5 shadow-sm">
-        <div class="flex flex-wrap items-start justify-between gap-3">
+  <main class="webmd-settings-shell">
+    <section class="webmd-settings-layout">
+      <header class="webmd-panel webmd-settings-hero">
+        <div class="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p class="text-sm font-medium uppercase tracking-[0.2em] text-emerald-700">Web To MD</p>
-            <h1 class="mt-2 text-2xl font-semibold">设置</h1>
-            <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-600">
-              这里统一管理默认模型、AI 润色模式和 Markdown 输出格式。API Key 仅保存在浏览器本地存储。
+            <p class="webmd-kicker">Web To MD</p>
+            <h1 class="webmd-settings-title">设置</h1>
+            <p class="webmd-settings-copy">
+              这里统一管理主题、模型配置、Markdown 输出格式，并承接 popup 跳转过来的 AI 工作台。API Key 仅保存在浏览器本地存储。
             </p>
           </div>
 
-          <span class="rounded-full bg-stone-100 px-3 py-1 text-xs text-stone-500">
-            {{ saveStateLabel }}
-          </span>
+          <div class="webmd-settings-hero-side">
+            <div class="webmd-settings-hero-theme">
+              <span class="webmd-settings-hero-theme-label">主题</span>
+              <div class="webmd-theme-toggle-group webmd-theme-toggle-group--compact" role="radiogroup" aria-label="主题模式">
+                <button
+                  type="button"
+                  class="webmd-theme-toggle-button webmd-theme-toggle-button--compact"
+                  :class="{ 'webmd-theme-toggle-button--active': displayedThemeMode === 'light' }"
+                  :aria-checked="displayedThemeMode === 'light'"
+                  @click="handleThemeModeChange('light')"
+                >
+                  浅色
+                </button>
+                <button
+                  type="button"
+                  class="webmd-theme-toggle-button webmd-theme-toggle-button--compact"
+                  :class="{ 'webmd-theme-toggle-button--active': displayedThemeMode === 'dark' }"
+                  :aria-checked="displayedThemeMode === 'dark'"
+                  @click="handleThemeModeChange('dark')"
+                >
+                  深色
+                </button>
+              </div>
+            </div>
+
+            <span class="webmd-settings-sync-pill">
+              {{ saveStateLabel }}
+            </span>
+          </div>
         </div>
       </header>
 
       <a-alert
         v-if="settingsStore.hasError && settingsStore.errorMessage"
+        class="webmd-settings-alert"
         type="error"
         show-icon
         :message="settingsStore.errorMessage"
       />
 
-      <a-card title="默认行为">
-        <a-form layout="vertical">
-          <a-form-item label="默认润色厂商">
-            <a-select
-              :value="settingsStore.settings.defaultProvider"
-              :options="providerOptions"
-              size="large"
-              @change="handleDefaultProviderChange"
-            />
-          </a-form-item>
+      <a-card class="webmd-settings-card" :bordered="false">
+        <template #title>
+          <div class="webmd-settings-card-title">模型配置</div>
+        </template>
+        <div class="webmd-provider-summary-list">
+          <article
+            v-for="provider in providerSummaryItems"
+            :key="provider.providerId"
+            class="webmd-provider-summary-item"
+          >
+            <div class="webmd-provider-summary-main">
+              <div class="webmd-provider-summary-head">
+                <div class="webmd-provider-summary-title">{{ provider.label }}</div>
+                <span
+                  class="webmd-provider-state-pill"
+                  :class="{ 'webmd-provider-state-pill--enabled': provider.enabled }"
+                >
+                  {{ provider.enabled ? '已启用' : '未启用' }}
+                </span>
+              </div>
+              <div class="webmd-provider-summary-meta">
+                <span>{{ provider.apiKeyLabel }}</span>
+                <span>模型：{{ provider.modelLabel }}</span>
+                <span>超时：{{ provider.timeoutLabel }}</span>
+              </div>
+            </div>
 
-          <a-form-item label="默认润色模式">
-            <a-select
-              :value="settingsStore.settings.defaultRefineMode"
-              :options="refineModeOptions"
-              size="large"
-              @change="handleDefaultRefineModeChange"
-            />
-          </a-form-item>
-        </a-form>
+            <a-button class="webmd-provider-summary-trigger" size="large" @click="openProviderModal(provider.providerId)">
+              配置
+            </a-button>
+          </article>
+        </div>
+
+        <div class="webmd-settings-note">
+          <div>页面里只保留模型摘要，详细字段放到弹窗里按需修改。</div>
+          <div>启用状态、API Key、模型名和超时配置都会即时保存到浏览器本地。</div>
+        </div>
       </a-card>
 
-      <section class="grid gap-4 lg:grid-cols-3">
-        <ProviderSettingsForm
-          v-for="providerId in providerIds"
-          :key="providerId"
-          :provider-id="providerId"
-        />
-      </section>
-
-      <a-card title="Markdown 设置">
+      <a-card class="webmd-settings-card" :bordered="false">
+        <template #title>
+          <div class="webmd-settings-card-title">Markdown 设置</div>
+        </template>
         <a-form layout="vertical">
           <a-form-item label="有序列表标记">
             <a-select
+              class="webmd-settings-select"
               :value="settingsStore.settings.markdown.orderedListMarker"
               :options="orderedListOptions"
               size="large"
@@ -159,6 +238,7 @@ async function handleCodeFenceLanguageChange(value: boolean): Promise<void> {
 
           <a-form-item label="无序列表标记">
             <a-select
+              class="webmd-settings-select"
               :value="settingsStore.settings.markdown.bulletListMarker"
               :options="bulletListOptions"
               size="large"
@@ -168,6 +248,7 @@ async function handleCodeFenceLanguageChange(value: boolean): Promise<void> {
 
           <a-form-item label="文件名模板">
             <a-select
+              class="webmd-settings-select"
               :value="settingsStore.settings.markdown.fileNameTemplate"
               :options="fileNameTemplateOptions"
               size="large"
@@ -177,6 +258,7 @@ async function handleCodeFenceLanguageChange(value: boolean): Promise<void> {
 
           <a-form-item label="代码块保留语言标记">
             <a-switch
+              class="webmd-settings-switch"
               :checked="settingsStore.settings.markdown.includeCodeFenceLanguage"
               checked-children="开"
               un-checked-children="关"
@@ -185,11 +267,27 @@ async function handleCodeFenceLanguageChange(value: boolean): Promise<void> {
           </a-form-item>
         </a-form>
 
-        <div class="rounded-2xl bg-stone-50 px-4 py-3 text-sm leading-6 text-stone-600">
+        <div class="webmd-settings-note">
           <div>标题风格：当前固定为 ATX（`#`）。</div>
           <div>默认设置变更后，会在下一次提取或下载时生效。</div>
         </div>
       </a-card>
+
+      <ExternalMarkdownLab />
+
+      <a-modal
+        v-model:open="isProviderModalOpen"
+        class="webmd-provider-config-modal"
+        :title="activeProviderTitle"
+        :footer="null"
+        destroy-on-close
+        @cancel="closeProviderModal"
+      >
+        <ProviderSettingsForm
+          v-if="activeProviderId"
+          :provider-id="activeProviderId"
+        />
+      </a-modal>
     </section>
   </main>
 </template>

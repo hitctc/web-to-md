@@ -25,19 +25,19 @@ function handleModeChange(value: RefineMode): void {
 </script>
 
 <template>
-  <section class="rounded-2xl border border-stone-200 bg-white/90 p-3">
-    <div class="mb-2 flex items-center justify-between gap-2">
+  <section class="webmd-panel webmd-select-card">
+    <div class="mb-3 flex items-center justify-between gap-3">
       <div>
-        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">AI 润色模式</p>
-        <p class="text-xs text-stone-500">选择整理策略后，点击右侧按钮发给当前默认模型处理。</p>
+        <p class="webmd-section-title">AI 润色模式</p>
+        <p class="webmd-section-copy">选择整理策略后，点击右侧按钮发给当前默认模型处理。</p>
       </div>
-      <span class="rounded-full bg-emerald-50 px-2 py-1 text-[11px] text-emerald-700">已接入</span>
+      <span class="webmd-status-pill">已接入</span>
     </div>
 
     <a-select
       :value="props.modelValue"
       :disabled="props.disabled"
-      class="w-full"
+      class="webmd-refine-select w-full"
       size="large"
       @update:value="handleModeChange"
     >
@@ -46,9 +46,9 @@ function handleModeChange(value: RefineMode): void {
         :key="option.value"
         :value="option.value"
       >
-        <div class="flex flex-col">
-          <span class="text-sm font-medium text-stone-800">{{ option.label }}</span>
-          <span class="text-xs text-stone-500">{{ option.description }}</span>
+        <div class="webmd-refine-option">
+          <span class="webmd-refine-label">{{ option.label }}</span>
+          <span class="webmd-refine-desc">{{ option.description }}</span>
         </div>
       </a-select-option>
     </a-select>

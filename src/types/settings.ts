@@ -10,6 +10,8 @@ export type MarkdownFileNameTemplate = 'title' | 'date-title';
 
 export type MarkdownHeadingStyle = 'atx';
 
+export type ThemeMode = 'system' | 'light' | 'dark';
+
 export interface ProviderSettings {
   enabled: boolean;
   apiKey: string;
@@ -31,6 +33,7 @@ export interface UserSettings {
   schemaVersion: 1;
   defaultProvider: ProviderId;
   defaultRefineMode: RefineMode;
+  themeMode: ThemeMode;
   providers: Record<ProviderId, ProviderSettings>;
   markdown: MarkdownSettings;
 }
@@ -38,6 +41,7 @@ export interface UserSettings {
 export interface UserSettingsPatch {
   defaultProvider?: ProviderId;
   defaultRefineMode?: RefineMode;
+  themeMode?: ThemeMode;
   providers?: Partial<Record<ProviderId, ProviderSettingsPatch>>;
   markdown?: Partial<MarkdownSettings>;
 }

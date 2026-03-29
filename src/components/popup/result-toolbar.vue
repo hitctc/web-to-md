@@ -22,22 +22,43 @@ function handleDownload(): void {
   emit('download');
 }
 
-// AI 按钮先保留入口，父层决定当前是提示“即将接入”还是以后接真实调用。
+// AI 按钮和另外两个动作一样，只负责把点击事件交回父层处理。
 function handleRefine(): void {
   emit('refine');
 }
 </script>
 
 <template>
-  <section class="grid grid-cols-3 gap-2">
-    <a-button :disabled="!props.canCopy || props.busy" size="large" @click="handleCopy">
-      复制 Markdown
-    </a-button>
-    <a-button :disabled="!props.canDownload || props.busy" size="large" @click="handleDownload">
-      下载 .md
-    </a-button>
-    <a-button :disabled="!props.canRefine || props.busy" size="large" type="primary" ghost @click="handleRefine">
-      AI 润色
-    </a-button>
+  <section class="webmd-panel webmd-action-wrap">
+    <div class="webmd-action-grid">
+      <a-button
+        :disabled="!props.canCopy || props.busy"
+        :class="{ 'webmd-action-button--busy': props.busy }"
+        class="webmd-action-button"
+        size="large"
+        @click="handleCopy"
+      >
+        <span class="webmd-action-button__label">复制 Markdown</span>
+      </a-button>
+      <a-button
+        :disabled="!props.canDownload || props.busy"
+        :class="{ 'webmd-action-button--busy': props.busy }"
+        class="webmd-action-button"
+        size="large"
+        @click="handleDownload"
+      >
+        <span class="webmd-action-button__label">下载 .md</span>
+      </a-button>
+      <a-button
+        :disabled="!props.canRefine || props.busy"
+        :class="{ 'webmd-action-button--busy': props.busy }"
+        class="webmd-action-button webmd-action-button--primary"
+        size="large"
+        type="primary"
+        @click="handleRefine"
+      >
+        <span class="webmd-action-button__label">AI 润色</span>
+      </a-button>
+    </div>
   </section>
 </template>

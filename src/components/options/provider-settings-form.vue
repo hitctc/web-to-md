@@ -62,10 +62,25 @@ async function handleTimeoutChange(value: number | string | null): Promise<void>
 </script>
 
 <template>
-  <a-card :title="providerTitle" size="small">
+  <a-card class="webmd-settings-card webmd-provider-card" size="small" :bordered="false">
+    <template #title>
+      <div class="webmd-provider-card-head">
+        <div class="webmd-provider-card-main">
+          <div class="webmd-provider-card-title">{{ providerTitle }}</div>
+          <div class="webmd-provider-card-copy">OpenAI-compatible 配置会保存在浏览器本地。</div>
+        </div>
+        <span
+          class="webmd-provider-state-pill"
+          :class="{ 'webmd-provider-state-pill--enabled': providerSettings.enabled }"
+        >
+          {{ providerSettings.enabled ? '已启用' : '未启用' }}
+        </span>
+      </div>
+    </template>
     <a-form layout="vertical">
       <a-form-item label="启用">
         <a-switch
+          class="webmd-settings-switch"
           :checked="providerSettings.enabled"
           checked-children="开"
           un-checked-children="关"
@@ -75,6 +90,7 @@ async function handleTimeoutChange(value: number | string | null): Promise<void>
 
       <a-form-item label="API Key">
         <a-input-password
+          class="webmd-settings-input"
           :value="providerSettings.apiKey"
           placeholder="仅保存在浏览器本地存储"
           @update:value="handleApiKeyChange"
@@ -83,6 +99,7 @@ async function handleTimeoutChange(value: number | string | null): Promise<void>
 
       <a-form-item label="模型名">
         <a-input
+          class="webmd-settings-input"
           :value="providerSettings.model"
           :placeholder="modelPlaceholder"
           @update:value="handleModelChange"
@@ -91,7 +108,7 @@ async function handleTimeoutChange(value: number | string | null): Promise<void>
 
       <a-form-item label="超时（毫秒）">
         <a-input-number
-          class="w-full"
+          class="webmd-settings-input webmd-settings-number w-full"
           :min="1000"
           :step="1000"
           :value="providerSettings.timeoutMs"

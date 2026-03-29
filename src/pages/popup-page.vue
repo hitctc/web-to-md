@@ -1,26 +1,23 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { message } from 'ant-design-vue';
 
 import MarkdownPreviewPane from '@/components/popup/markdown-preview-pane.vue';
-import RefineModeSelect from '@/components/popup/refine-mode-select.vue';
-import ResultToolbar from '@/components/popup/result-toolbar.vue';
+import { saveAiWorkbenchBridgePayload } from '@/services/markdown/ai-workbench-bridge';
 import { buildMarkdown } from '@/services/markdown/build-markdown';
 import { downloadMarkdownFile } from '@/services/markdown/download-markdown';
 import { buildMarkdownFileName } from '@/services/markdown/file-name';
 import { useSettingsStore } from '@/stores/settings-store';
-import type { RefineMarkdownMessage, RefineMarkdownResponse } from '@/types/ai';
 import type { PopupExtractionResult, PopupResultState, PopupSiteId } from '@/types/popup';
-import type { RefineMode } from '@/types/settings';
 
 const BRIDGE_KEY = '__WEB_TO_MD_EXTRACT__';
 const settingsStore = useSettingsStore();
-const selectedMode = ref<RefineMode>('clean');
+const isPreviewExpanded = ref(false);
 const state = reactive<PopupResultState>(createInitialState());
 
-const visibleMarkdown = computed(() => state.refinedMarkdown || state.baseMarkdown);
+const visibleMarkdown = computed(() => state.baseMarkdown);
 const hasVisibleMarkdown = computed(() => Boolean(visibleMarkdown.value));
-const isBusy = computed(() => state.status === 'extracting' || state.status === 'refining');
+const isBusy = computed(() => state.status === 'extracting');
 
 // popup 每次打开都从同一份初始态起步，避免残留上一次错误或正文内容。
 function createInitialState(): PopupResultState {
@@ -93,10 +90,31 @@ async function getActiveTab(): Promise<chrome.tabs.Tab | null> {
 
 // 这里只负责把内容桥接脚本打到页面里，不在这里读取正文结果。
 async function injectExtractionBridge(tabId: number): Promise<void> {
+  if (await hasExtractionBridge(tabId)) {
+    return;
+  }
+
   await chrome.scripting.executeScript({
     target: { tabId },
     files: ['extract-page.js'],
   });
+}
+
+// executeScript 注入到同一页面上下文时会复用脚本环境，这里先探测 bridge，避免重复注入触发顶层变量重声明。
+async function hasExtractionBridge(tabId: number): Promise<boolean> {
+  const [probeResult] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: (bridgeKey: string) => {
+      const bridgeOwner = window as typeof window & {
+        [key: string]: { extractPage?: () => unknown } | undefined;
+      };
+
+      return typeof bridgeOwner[bridgeKey]?.extractPage === 'function';
+    },
+    args: [BRIDGE_KEY],
+  });
+
+  return Boolean(probeResult?.result);
 }
 
 // 第二次执行只读取页面上挂好的 bridge 结果，保持 popup 和 DOM 提取逻辑解耦。
@@ -123,6 +141,7 @@ async function readExtractionResult(tabId: number): Promise<PopupExtractionResul
 
 // 每次重新提取前先清掉上一次结果，避免旧正文还留在预览区误导用户。
 function resetExtractionState(): void {
+  isPreviewExpanded.value = false;
   state.activeTabTitle = '';
   state.siteName = '';
   state.baseMarkdown = '';
@@ -130,18 +149,21 @@ function resetExtractionState(): void {
   state.errorMessage = '';
 }
 
-// popup 只把润色请求交给 background，不直接碰 provider API。
-async function requestMarkdownRefinement(): Promise<RefineMarkdownResponse> {
-  const messagePayload: RefineMarkdownMessage = {
-    type: 'refine-markdown',
-    payload: {
-      provider: settingsStore.settings.defaultProvider,
-      mode: selectedMode.value,
-      markdown: state.baseMarkdown,
-    },
-  };
+// 全屏预览只在当前 popup 内放大展示，不打开新页面也不改正文结果。
+function showFullscreenPreview(): void {
+  if (!visibleMarkdown.value) return;
+  isPreviewExpanded.value = true;
+}
 
-  return (await chrome.runtime.sendMessage(messagePayload)) as RefineMarkdownResponse;
+// 关闭入口统一收口，后续如果要补更多触发方式只改这里。
+function hideFullscreenPreview(): void {
+  isPreviewExpanded.value = false;
+}
+
+// 允许用户用 Escape 直接退出全屏，避免长文查看时还得找右上角按钮。
+function handlePreviewKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || !isPreviewExpanded.value) return;
+  hideFullscreenPreview();
 }
 
 // 提取主流程统一处理 tab 校验、脚本注入、结果映射和最终 Markdown 组装。
@@ -234,90 +256,102 @@ async function downloadMarkdown(): Promise<void> {
   }
 }
 
-// Task 6 只保留 AI 入口壳，真正的后台调用和 provider 配置留给下一任务。
-async function refineMarkdown(): Promise<void> {
+// 设置入口统一走扩展原生 options 页，避免手拼 URL 在构建后失效。
+async function openOptionsPage(): Promise<void> {
+  try {
+    await chrome.runtime.openOptionsPage();
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '打开设置页失败。');
+  }
+}
+
+// popup 不再直接跑 AI，这里只桥接当前页 Markdown 到设置页工作台并跳过去。
+async function openAiWorkbench(): Promise<void> {
   if (!state.baseMarkdown) {
     message.warning('请先完成正文提取。');
     return;
   }
 
-  state.status = 'refining';
-  state.errorMessage = '';
-  state.refinedMarkdown = '';
-
   try {
-    const response = await requestMarkdownRefinement();
-    if (!response?.ok) {
-      message.error(response?.errorMessage || 'AI 润色失败。');
-      state.status = 'ready';
+    const saved = await saveAiWorkbenchBridgePayload({
+      title: state.activeTabTitle || 'Web To MD',
+      siteName: state.siteName,
+      markdown: state.baseMarkdown,
+      capturedAt: Date.now(),
+    });
+
+    if (!saved) {
+      message.error('当前页面 Markdown 暂存失败，请稍后重试。');
       return;
     }
 
-    state.refinedMarkdown = response.content;
-    state.status = 'ready';
-    message.success(`已按“${selectedModeLabel.value}”完成 AI 润色。`);
+    await openOptionsPage();
   } catch (error) {
-    state.status = 'ready';
-    message.error(error instanceof Error ? error.message : 'AI 润色失败。');
+    message.error(error instanceof Error ? error.message : '跳转到 AI 润色工作台失败。');
   }
 }
-
-const selectedModeLabel = computed(() => {
-  const modeLabels: Record<RefineMode, string> = {
-    clean: '清洗整理',
-    summary: '精简总结',
-    publish: '发布友好',
-    faithful: '忠实原文',
-  };
-
-  return modeLabels[selectedMode.value];
-});
 
 // popup 打开即初始化设置并尝试提取当前页，保证主路径是一键直达。
 async function bootstrapPopup(): Promise<void> {
   await settingsStore.initSettings();
-  selectedMode.value = settingsStore.settings.defaultRefineMode;
   await extractCurrentPage();
 }
 
 onMounted(() => {
+  window.addEventListener('keydown', handlePreviewKeydown);
   void bootstrapPopup();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handlePreviewKeydown);
 });
 </script>
 
 <template>
-  <main class="bg-stone-100 text-stone-900">
-    <section class="flex h-[600px] w-[420px] flex-col gap-3 p-3">
-      <header class="rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <p class="text-[11px] font-semibold uppercase tracking-[0.24em] text-emerald-700">Web To MD</p>
-            <h1 class="mt-2 line-clamp-2 text-sm font-semibold text-stone-900">
+  <main class="webmd-shell">
+    <section class="webmd-popup">
+      <header class="webmd-panel webmd-hero">
+        <div class="webmd-hero-top">
+          <div class="min-w-0 flex-1">
+            <div class="webmd-hero-kicker-row">
+              <p class="webmd-kicker">Web To MD</p>
+              <div class="webmd-hero-top-actions">
+                <a-button
+                  :loading="isBusy"
+                  class="webmd-hero-link-button"
+                  size="small"
+                  type="text"
+                  @click="extractCurrentPage"
+                >
+                  重新提取
+                </a-button>
+                <a-button class="webmd-hero-link-button" size="small" type="text" @click="openOptionsPage">
+                  设置
+                </a-button>
+              </div>
+            </div>
+            <h1 class="webmd-hero-title line-clamp-2">
               {{ state.activeTabTitle || '等待提取当前文章页' }}
             </h1>
-            <p class="mt-1 text-xs text-stone-500">{{ state.siteName || '打开 popup 后会自动提取正文' }}</p>
+            <p class="webmd-hero-meta">{{ state.siteName || '打开 popup 后会自动提取正文' }}</p>
           </div>
-
-          <a-button :loading="isBusy" size="small" @click="extractCurrentPage">重新提取</a-button>
         </div>
       </header>
 
-      <RefineModeSelect v-model="selectedMode" :disabled="isBusy" />
-
-      <ResultToolbar
+      <MarkdownPreviewPane
         :busy="isBusy"
         :can-copy="hasVisibleMarkdown"
         :can-download="hasVisibleMarkdown"
+        :can-fullscreen="hasVisibleMarkdown"
         :can-refine="Boolean(state.baseMarkdown)"
-        @copy="copyMarkdown"
-        @download="downloadMarkdown"
-        @refine="refineMarkdown"
-      />
-
-      <MarkdownPreviewPane
         :content="visibleMarkdown"
         :error-message="state.errorMessage"
+        :fullscreen="isPreviewExpanded"
         :status="state.status"
+        @copy="copyMarkdown"
+        @download="downloadMarkdown"
+        @refine="openAiWorkbench"
+        @toggle-fullscreen="isPreviewExpanded ? hideFullscreenPreview() : showFullscreenPreview()"
       />
     </section>
   </main>

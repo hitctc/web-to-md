@@ -76,24 +76,72 @@ function normalizeCodeLanguage(language: string | undefined): string | undefined
   return normalized ? normalized : undefined;
 }
 
+// 有些站点会把 li 文本本身渲成“1. 标题”这类内容，这里先去掉前缀，避免最终 Markdown 重复编号。
+function stripOrderedListItemPrefix(text: string): string {
+  return text.replace(/^\s*\d+\s*(?:\)(?!\d)|\.(?!\d)|、|．)\s*/, '');
+}
+
+// 标题文本如果已经带了“## ”这类前缀，这里先去掉，避免渲染后出现重复的标题标记。
+function stripHeadingPrefix(text: string): string {
+  return text.replace(/^\s*#{1,6}\s+/, '');
+}
+
+// 无序列表项有时会自带“- / * / + / •”这类项目符号，这里先去掉原始前缀，避免输出时重复补一个列表符号。
+function stripUnorderedListItemPrefix(text: string): string {
+  return text.replace(/^\s*(?:[*+-]\s+|[•●◦○▪‣·・]\s*)/, '');
+}
+
+// 任务列表前缀只做最小归一化，当前只把大写 [X] 收成 [x]，同时保留后续正文给原来的转义逻辑处理。
+function normalizeTaskListItemPrefix(text: string): { checked: boolean; content: string } | null {
+  const match = text.match(/^\[( |x|X)\]\s+(.*)$/s);
+
+  if (!match) {
+    return null;
+  }
+
+  return {
+    checked: match[1].toLowerCase() === 'x',
+    content: match[2],
+  };
+}
+
+// 引用块文本有时已经含有“> ”前缀，这里按行做一次轻量清洗，避免最后重复包一层引用标记。
+function stripQuotePrefix(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:>\s*)+/, ''))
+    .join('\n');
+}
+
 // 单块渲染只负责把结构化文章块转成 Markdown，不关心 wrapper、文件名或下载。
 export function renderBlock(block: ArticleBlock, settings: MarkdownSettings): string {
   switch (block.type) {
     case 'heading':
-      return `${'#'.repeat(block.level)} ${block.text}`;
+      return `${'#'.repeat(block.level)} ${stripHeadingPrefix(block.text)}`;
     case 'paragraph':
       return escapeMarkdownText(block.text);
     case 'ordered-list':
       return block.items
         .map(
           (item, index) =>
-            `${index + 1}${settings.orderedListMarker === 'dot' ? '.' : ')'} ${escapeMarkdownText(item)}`,
+            `${index + 1}${settings.orderedListMarker === 'dot' ? '.' : ')'} ${escapeMarkdownText(stripOrderedListItemPrefix(item))}`,
         )
         .join('\n');
     case 'unordered-list':
-      return block.items.map((item) => `${settings.bulletListMarker} ${escapeMarkdownText(item)}`).join('\n');
+      return block.items
+        .map((item) => {
+          const normalizedItem = stripUnorderedListItemPrefix(item);
+          const taskListItem = normalizeTaskListItemPrefix(normalizedItem);
+
+          if (taskListItem) {
+            return `${settings.bulletListMarker} [${taskListItem.checked ? 'x' : ' '}] ${escapeMarkdownText(taskListItem.content)}`;
+          }
+
+          return `${settings.bulletListMarker} ${escapeMarkdownText(normalizedItem)}`;
+        })
+        .join('\n');
     case 'quote':
-      return escapeMarkdownText(block.text)
+      return escapeMarkdownText(stripQuotePrefix(block.text))
         .split('\n')
         .map((line) => `> ${line}`)
         .join('\n');
