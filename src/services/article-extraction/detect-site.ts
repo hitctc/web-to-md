@@ -1,4 +1,12 @@
-export type SupportedSite = 'wechat' | 'xiaohongshu' | 'zhihu' | 'generic';
+export type SupportedSite =
+  | 'wechat'
+  | 'xiaohongshu'
+  | 'zhihu'
+  | 'csdn'
+  | 'juejin'
+  | 'cnblogs'
+  | 'segmentfault'
+  | 'generic';
 
 export interface SiteExtractionScope {
   site: SupportedSite;
@@ -15,6 +23,10 @@ export function detectSite(url: string): SupportedSite {
   if (host.endsWith('mp.weixin.qq.com')) return 'wechat';
   if (host.endsWith('xiaohongshu.com')) return 'xiaohongshu';
   if (host.endsWith('zhihu.com')) return 'zhihu';
+  if (host === 'blog.csdn.net' || host.endsWith('.blog.csdn.net')) return 'csdn';
+  if (host === 'juejin.cn') return 'juejin';
+  if (host.endsWith('cnblogs.com')) return 'cnblogs';
+  if (host === 'segmentfault.com') return 'segmentfault';
 
   return 'generic';
 }
@@ -94,6 +106,83 @@ export function detectSiteScope(url: string): SiteExtractionScope {
       genericFallbackAllowed: false,
       unsupportedReason: 'zhihu-non-article-page',
     };
+  }
+
+  if (site === 'csdn') {
+    const isArticlePage = /\/article\/details\/\d+/.test(pathname);
+
+    return isArticlePage
+      ? {
+          site,
+          pageType: 'article',
+          adapterSupported: true,
+          genericFallbackAllowed: false,
+        }
+      : {
+          site,
+          pageType: 'unsupported',
+          adapterSupported: false,
+          genericFallbackAllowed: false,
+          unsupportedReason: 'csdn-non-article-page',
+        };
+  }
+
+  if (site === 'juejin') {
+    const isArticlePage = /^\/post\/\d+/.test(pathname);
+
+    return isArticlePage
+      ? {
+          site,
+          pageType: 'article',
+          adapterSupported: true,
+          genericFallbackAllowed: false,
+        }
+      : {
+          site,
+          pageType: 'unsupported',
+          adapterSupported: false,
+          genericFallbackAllowed: false,
+          unsupportedReason: 'juejin-non-article-page',
+        };
+  }
+
+  if (site === 'cnblogs') {
+    const isArticlePage = /^\/[^/]+\/p\/[^/]+(?:\.html)?$/.test(pathname);
+
+    return isArticlePage
+      ? {
+          site,
+          pageType: 'article',
+          adapterSupported: true,
+          genericFallbackAllowed: false,
+        }
+      : {
+          site,
+          pageType: 'unsupported',
+          adapterSupported: false,
+          genericFallbackAllowed: false,
+          unsupportedReason: 'cnblogs-non-article-page',
+        };
+  }
+
+  if (site === 'segmentfault') {
+    const isArticlePage = /^\/a\/\d+/.test(pathname);
+    const isQuestionPage = /^\/q\/\d+/.test(pathname);
+
+    return isArticlePage || isQuestionPage
+      ? {
+          site,
+          pageType: isQuestionPage ? 'answer' : 'article',
+          adapterSupported: true,
+          genericFallbackAllowed: false,
+        }
+      : {
+          site,
+          pageType: 'unsupported',
+          adapterSupported: false,
+          genericFallbackAllowed: false,
+          unsupportedReason: 'segmentfault-non-article-page',
+        };
   }
 
   return {

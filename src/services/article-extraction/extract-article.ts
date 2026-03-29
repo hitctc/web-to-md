@@ -1,7 +1,11 @@
 import type { ArticlePayload } from '@/types/article';
 
+import { extractCnblogsArticle } from './cnblogs-extractor';
+import { extractCsdnArticle } from './csdn-extractor';
 import { detectSiteScope, type SupportedSite } from './detect-site';
 import { extractGenericArticle } from './generic-extractor';
+import { extractJuejinArticle } from './juejin-extractor';
+import { extractSegmentFaultArticle } from './segmentfault-extractor';
 import { extractWechatArticle } from './wechat-extractor';
 import { extractXiaohongshuArticle } from './xiaohongshu-extractor';
 import { extractZhihuArticle } from './zhihu-extractor';
@@ -14,6 +18,10 @@ export type ArticleExtractionResult =
   | { status: 'empty'; site: SupportedSite; reason: string };
 
 const EXTRACTOR_MAP: Record<SupportedSite, ArticleExtractor> = {
+  juejin: extractJuejinArticle,
+  cnblogs: extractCnblogsArticle,
+  segmentfault: extractSegmentFaultArticle,
+  csdn: extractCsdnArticle,
   wechat: extractWechatArticle,
   xiaohongshu: extractXiaohongshuArticle,
   zhihu: extractZhihuArticle,
